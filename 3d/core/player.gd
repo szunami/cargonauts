@@ -33,6 +33,10 @@ var destroyed: Dictionary = {}
 # do anything.
 var dead := false
 var _mesh = null
+# Why the player has lost (LoseOverlay.Reason), shown by _lose_overlay. Only
+# being crushed for now; undoing the move that lost clears it.
+var lose_reason: LoseOverlay.Reason = LoseOverlay.Reason.NONE
+var _lose_overlay: LoseOverlay = null
 # Set once every goal is filled: input stops, and after WIN_RETURN_DELAY
 # seconds the game goes back to the level select screen.
 const WIN_RETURN_DELAY := 1.0
@@ -44,6 +48,8 @@ func _ready() -> void:
 	add_to_group("player")
 	if Engine.is_editor_hint():
 		return
+	_lose_overlay = LoseOverlay.new()
+	add_child(_lose_overlay)
 	# Detach the child camera so it trails the player instead of being glued on.
 	for child in get_children():
 		if child is Camera3D:
@@ -245,7 +251,9 @@ func plan_move(dest: Vector2i, dir: Vector2i, through_portal: bool = false, ridi
 			host = portal.get_parent()
 
 		var hit: Variant = occupant_piece_at(cell, host)
-		if hit == null or offsets.has(hit.get_parent()):
+		# A piece with an entry of its own is already leaving (through a
+		# portal), so it isn't in the way.
+		if hit == null or offsets.has(hit.get_parent()) or offsets.has(hit):
 			continue
 		if !push_shape(hit.get_parent(), d, direct, dest, offsets, queue, hit):
 			return null
@@ -256,9 +264,8 @@ func plan_move(dest: Vector2i, dir: Vector2i, through_portal: bool = false, ridi
 # piece_dirs works out. A piece pushed into a portal's back comes out of the
 # partner's mouth on its own. Pieces moving other than d get an entry of their
 # own in offsets (their extra offset on top of the shape's, which is d).
-# no_turn: see piece_dirs.
 # Returns false if that blocks the whole move.
-func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dictionary, queue: Array, hit = null, no_turn: bool = false) -> bool:
+func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dictionary, queue: Array, hit = null) -> bool:
 	if !(shape is ShapeThreeD):
 		print('hit immovable!')
 		return false
@@ -266,7 +273,7 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 		print('hit player-only shape indirectly!')
 		return false
 	offsets[shape] = d
-	var dirs: Dictionary = piece_dirs(shape, d, hit, no_turn)
+	var dirs: Dictionary = piece_dirs(shape, d, hit)
 	for piece in pieces(shape):
 		var pd: Vector2i = dirs[piece]
 		if piece is Portal3D:
@@ -319,11 +326,10 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 # - from a piece in a portal's cell to a piece in the partner's cell, a push
 #   going straight into or out of the portal turns to match the partner (so
 #   a shape streams through the pair); a push across the mouth doesn't turn
-#   (Sam, 2026-12-11), and nor does anything with no_turn (the pair moving
-#   together with the shape inside it);
+#   (Sam, 2026-12-11);
 # - pieces not joined to hit at all (a shape that has come apart through a
 #   portal) move the way hit does (Sam, 2026-12-12).
-func piece_dirs(shape, d: Vector2i, hit, no_turn: bool = false) -> Dictionary:
+func piece_dirs(shape, d: Vector2i, hit) -> Dictionary:
 	var all: Array = pieces(shape)
 	var dirs := {}
 	var todo := []
@@ -345,7 +351,7 @@ func piece_dirs(shape, d: Vector2i, hit, no_turn: bool = false) -> Dictionary:
 			elif partner != null and partner.get_loc() == qcell:
 				var pd: Vector2i = dirs[p]
 				var n: Vector2i = portal.mouth_dir()
-				if !no_turn and (pd == n or pd == -n):
+				if pd == n or pd == -n:
 					pd = turned(pd, turns_between(-n, partner.mouth_dir()))
 				dirs[q] = pd
 			else:
@@ -365,13 +371,6 @@ func walled(a: Vector2i, b: Vector2i, shape) -> bool:
 	var pb: Portal3D = portal_at(b, shape)
 	return pb != null and a - b != pb.mouth_dir()
 
-# Whether shape has a piece in cell.
-func has_piece_at(shape, cell: Vector2i) -> bool:
-	for piece in pieces(shape):
-		if piece.get_loc() == cell:
-			return true
-	return false
-
 # A portal moving by d with its shape. Seen from the portal, everything else
 # moves the other way, so:
 # - Mouth first: whatever is just ahead ends up in the portal cell (it stays
@@ -390,8 +389,8 @@ func carry_portal(portal: Portal3D, d: Vector2i, dest: Vector2i, offsets: Dictio
 		return false  # Would land where the player is stepping.
 	var n: Vector2i = portal.mouth_dir()
 	var inside: Block3D = block_at(cell)
-	if inside != null and offsets.has(inside.get_parent()):
-		inside = null  # Already moving with its own shape.
+	if inside != null and (offsets.has(inside.get_parent()) or offsets.has(inside)):
+		inside = null  # Already moving, with its own shape or on its own.
 	var partner: Portal3D = partner_of(portal)
 
 	if d == n:
@@ -399,33 +398,77 @@ func carry_portal(portal: Portal3D, d: Vector2i, dest: Vector2i, offsets: Dictio
 		var swallow: bool = ahead_shape != null and !offsets.has(ahead_shape)
 		if swallow and !(ahead_shape is ShapeThreeD):
 			return false
-		if inside != null and partner != null and offsets.has(partner.get_parent()) and has_piece_at(inside.get_parent(), partner.get_loc()):
-			# Both ends of the pair move together and the block's shape is
-			# partway through them: the shape just rides along, unturned.
-			if !push_shape(inside.get_parent(), d, false, dest, offsets, queue, inside, true):
-				return false
-		elif inside != null:
+		if inside != null:
 			if partner == null:
 				return false
 			# Into the partner's cell (where the partner will be after this move).
+			var pmove: Variant = portal_motion(partner, offsets)
 			var partner_cell: Vector2i = partner.get_loc()
-			if offsets.has(partner.get_parent()):
-				partner_cell += d
+			if pmove != null:
+				partner_cell += pmove
 			if partner_cell == dest:
 				return false
 			offsets[inside] = partner_cell - inside.get_loc()
 			_turns[inside] = (inside.turns + turns_between(-n, partner.mouth_dir())) % 4
-			queue.push_back([partner_cell, partner.mouth_dir(), false, true])
+			if pmove == null:
+				queue.push_back([partner_cell, partner.mouth_dir(), false, true])
+			elif !push_out(inside.get_parent(), partner, pmove, dest, offsets, queue):
+				return false
 		if !swallow:
 			queue.push_back([ahead, d, false])
 	elif d == -n:
 		queue.push_back([ahead, d, false])
 	else:
 		queue.push_back([ahead, d, false])
+		if inside != null and partner != null and portal_motion(partner, offsets) == partner.mouth_dir():
+			var other: Block3D = block_at(partner.get_loc())
+			if other != null and other.get_parent() == inside.get_parent():
+				# The partner is moving onto the rest of this shape, which
+				# streams through it (see push_out): left to the partner.
+				inside = null
 		if inside != null:
 			# Carried along: the whole shape the block belongs to moves too.
 			if !push_shape(inside.get_parent(), d, false, dest, offsets, queue, inside):
 				return false
+	return true
+
+# Where portal moves this turn (its shape's offset plus its own), or null if
+# it stays put.
+func portal_motion(portal: Portal3D, offsets: Dictionary) -> Variant:
+	if !offsets.has(portal.get_parent()):
+		return null
+	return offsets[portal.get_parent()] + offsets.get(portal, Vector2i.ZERO)
+
+# The portal pair moves together (partner by pmove) and a block of shape went
+# into the other portal's mouth. Seen from the pair, which stands still, the
+# shape streams in by one cell: the part of it already in partner's cell (and
+# anything of it joined on beyond the mouth) comes one step out of partner's
+# mouth, besides moving with partner (Sam 2026-12-13, level 9
+# RRRRRLDDDDRUUUU).
+func push_out(shape, partner: Portal3D, pmove: Vector2i, dest: Vector2i, offsets: Dictionary, queue: Array) -> bool:
+	var out := []
+	for piece in pieces(shape):
+		if piece.get_loc() == partner.get_loc() and !offsets.has(piece):
+			out.push_back(piece)
+	var i := 0
+	while i < out.size():
+		var cell: Vector2i = out[i].get_loc()
+		i += 1
+		for piece in pieces(shape):
+			if out.has(piece) or offsets.has(piece):
+				continue
+			var step: Vector2i = piece.get_loc() - cell
+			if abs(step.x) + abs(step.y) == 1 and !walled(cell, piece.get_loc(), shape):
+				out.push_back(piece)
+	var m: Vector2i = partner.mouth_dir()
+	for piece in out:
+		if !(piece is Block3D):
+			return false
+		var target: Vector2i = piece.get_loc() + pmove + m
+		if target == dest:
+			return false
+		offsets[piece] = pmove + m
+		queue.push_back([target, m, false])
 	return true
 
 # Airlocks (and laser doors) that this move closed destroy whatever is in their
@@ -452,6 +495,7 @@ func destroy(node: Node3D, group: String, key: int) -> void:
 	if node == self:
 		# Hide the mesh only: hiding the node would hide the camera too.
 		dead = true
+		set_lose_reason(LoseOverlay.Reason.CRUSHED)
 		_mesh = get("mesh")
 		set("mesh", null)
 		return
@@ -465,11 +509,17 @@ func restore_destroyed(key: int) -> void:
 		var node: Node3D = entry[0]
 		if node == self:
 			dead = false
+			set_lose_reason(LoseOverlay.Reason.NONE)
 			set("mesh", _mesh)
 			continue
 		node.visible = true
 		node.add_to_group(entry[1])
 	destroyed.erase(key)
+
+func set_lose_reason(reason: LoseOverlay.Reason) -> void:
+	lose_reason = reason
+	if _lose_overlay:
+		_lose_overlay.show_reason(reason)
 
 # v turned clockwise by k quarter turns (Up -> Right -> Down -> Left).
 func turned(v: Vector2i, k: int) -> Vector2i:

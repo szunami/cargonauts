@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://3d/core/player_only_shape.gd" id="1_ponly"]
+
+[node name="PlayerOnlyShape" type="Node3D" groups=["shapes"]]
+script = ExtResource("1_ponly")
