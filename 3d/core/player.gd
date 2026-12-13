@@ -222,7 +222,7 @@ func plan_move(dest: Vector2i, dir: Vector2i, through_portal: bool = false, ridi
 	_riding = riding
 	_turns = {}
 	if riding != null:
-		if !push_shape(riding.get_parent(), shape_dir(riding, dir), true, dest, offsets, queue, riding):
+		if !push_shape(riding.get_parent(), dir, true, dest, offsets, queue, riding):
 			return null
 	var i = 0
 	while i < queue.size():
@@ -237,7 +237,7 @@ func plan_move(dest: Vector2i, dir: Vector2i, through_portal: bool = false, ridi
 		if portal != null and !offsets.has(portal.get_parent()):
 			if !through and d != -portal.mouth_dir():
 				# Back or side wall from outside: a block of the portal's shape.
-				if !push_shape(portal.get_parent(), shape_dir(portal, d), direct, dest, offsets, queue, portal):
+				if !push_shape(portal.get_parent(), d, direct, dest, offsets, queue, portal):
 					return null
 				continue
 			# Through the mouth (or the back, from the partner): whatever is in
@@ -247,19 +247,18 @@ func plan_move(dest: Vector2i, dir: Vector2i, through_portal: bool = false, ridi
 		var hit: Variant = occupant_piece_at(cell, host)
 		if hit == null or offsets.has(hit.get_parent()):
 			continue
-		if !push_shape(hit.get_parent(), shape_dir(hit, d), direct, dest, offsets, queue, hit):
+		if !push_shape(hit.get_parent(), d, direct, dest, offsets, queue, hit):
 			return null
 	return offsets
 
-# Pushes shape in direction d and queues pushes for where its pieces land.
-# The shape moves by d, except that a block inside a portal pair, pushed
-# further in, comes out of the partner's mouth on its own: it gets an entry
-# of its own in offsets (its extra offset on top of the shape's). A piece
-# inside a portal pair pushed sideways blocks the move.
-# hit: the piece that was pushed (d is its push turned into the shape's frame).
+# Pushes shape and queues pushes for where its pieces land. hit is the piece
+# that was pushed, going direction d; every other piece moves the way
+# piece_dirs works out. A piece pushed into a portal's back comes out of the
+# partner's mouth on its own. Pieces moving other than d get an entry of their
+# own in offsets (their extra offset on top of the shape's, which is d).
+# no_turn: see piece_dirs.
 # Returns false if that blocks the whole move.
-# force_flat: move every piece the way hit moves (see straddles_sideways).
-func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dictionary, queue: Array, hit = null, force_flat: bool = false) -> bool:
+func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dictionary, queue: Array, hit = null, no_turn: bool = false) -> bool:
 	if !(shape is ShapeThreeD):
 		print('hit immovable!')
 		return false
@@ -267,16 +266,9 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 		print('hit player-only shape indirectly!')
 		return false
 	offsets[shape] = d
-	# Partway through a portal and pushed sideways to it (Sam, 2026-12-11):
-	# every piece moves the way the hit piece is pushed, with no turning.
-	var flat: Variant = null
-	if force_flat or straddles_sideways(shape, d):
-		flat = turned(d, piece_turns(hit))
+	var dirs: Dictionary = piece_dirs(shape, d, hit, no_turn)
 	for piece in pieces(shape):
-		# A piece that went through a portal on its own may face another way
-		# than its shape: it moves by d turned to match, so the shape keeps
-		# moving as one piece through the portal.
-		var pd: Vector2i = turned(d, piece_turns(piece)) if flat == null else flat
+		var pd: Vector2i = dirs[piece]
 		if piece is Portal3D:
 			# A portal can itself be inside another portal pair.
 			var through: Variant = piece_motion(piece.get_loc(), pd, shape, offsets)
@@ -301,7 +293,7 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 			var host: Portal3D = portal_at(piece.get_loc(), shape, offsets)
 			if host == null or pd == host.mouth_dir() or pd == -host.mouth_dir():
 				return false
-			if !push_shape(host.get_parent(), shape_dir(host, pd), false, dest, offsets, queue, host):
+			if !push_shape(host.get_parent(), pd, false, dest, offsets, queue, host):
 				return false
 			motion = [pd, pd]
 		if motion[0] != d or motion[1] != pd:
@@ -309,6 +301,7 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 				return false
 			offsets[piece] = motion[0] - d
 			if motion[1] != pd:
+				# Only lasers care which way a block faces.
 				_turns[piece] = (piece.turns + turns_between(pd, motion[1])) % 4
 		var target: Vector2i = piece.get_loc() + motion[0]
 		if target == dest:
@@ -316,28 +309,68 @@ func push_shape(shape, d: Vector2i, direct: bool, dest: Vector2i, offsets: Dicti
 		queue.push_back([target, motion[1], false, motion[0] != pd])
 	return true
 
-# Whether shape is partway through a portal (its pieces face different ways)
-# and moving it by d (in its own frame) pushes sideways to that portal: some
-# piece sits in another shape's portal and moves across its mouth. Through a
-# portal pair, sideways stays sideways, so either side's portal tells.
-func straddles_sideways(shape, d: Vector2i) -> bool:
-	if !is_split(shape):
-		return false
+# Which way each piece of shape moves when hit is pushed going direction d
+# (piece -> direction). Portals change the grid's topology: the back of a
+# portal's cell leads into its partner's cell, coming out of the partner's
+# mouth. Worked out fresh for every push from where the pieces are now
+# (nothing is remembered from earlier pushes), spreading out from hit
+# through the shape:
+# - pieces side by side move the same way, unless a portal wall is between;
+# - from a piece in a portal's cell to a piece in the partner's cell, a push
+#   going straight into or out of the portal turns to match the partner (so
+#   a shape streams through the pair); a push across the mouth doesn't turn
+#   (Sam, 2026-12-11), and nor does anything with no_turn (the pair moving
+#   together with the shape inside it);
+# - pieces not joined to hit at all (a shape that has come apart through a
+#   portal) move the way hit does (Sam, 2026-12-12).
+func piece_dirs(shape, d: Vector2i, hit, no_turn: bool = false) -> Dictionary:
+	var all: Array = pieces(shape)
+	var dirs := {}
+	var todo := []
+	if hit != null and all.has(hit):
+		dirs[hit] = d
+		todo.push_back(hit)
+	while !todo.is_empty():
+		var p = todo.pop_front()
+		var cell: Vector2i = p.get_loc()
+		var portal: Portal3D = portal_at(cell, shape)
+		var partner: Portal3D = partner_of(portal) if portal != null else null
+		for q in all:
+			if dirs.has(q):
+				continue
+			var qcell: Vector2i = q.get_loc()
+			var step: Vector2i = qcell - cell
+			if abs(step.x) + abs(step.y) == 1 and !walled(cell, qcell, shape):
+				dirs[q] = dirs[p]
+			elif partner != null and partner.get_loc() == qcell:
+				var pd: Vector2i = dirs[p]
+				var n: Vector2i = portal.mouth_dir()
+				if !no_turn and (pd == n or pd == -n):
+					pd = turned(pd, turns_between(-n, partner.mouth_dir()))
+				dirs[q] = pd
+			else:
+				continue
+			todo.push_back(q)
+	for q in all:
+		if !dirs.has(q):
+			dirs[q] = d
+	return dirs
+
+# Whether a portal wall (of a portal not in shape) stands between the
+# neighbouring cells a and b: a portal's cell is only open on its mouth side.
+func walled(a: Vector2i, b: Vector2i, shape) -> bool:
+	var pa: Portal3D = portal_at(a, shape)
+	if pa != null and b - a != pa.mouth_dir():
+		return true
+	var pb: Portal3D = portal_at(b, shape)
+	return pb != null and a - b != pb.mouth_dir()
+
+# Whether shape has a piece in cell.
+func has_piece_at(shape, cell: Vector2i) -> bool:
 	for piece in pieces(shape):
-		var portal: Portal3D = portal_at(piece.get_loc(), shape)
-		if portal == null:
-			continue
-		var pd: Vector2i = turned(d, piece_turns(piece))
-		if pd != portal.mouth_dir() and pd != -portal.mouth_dir():
+		if piece.get_loc() == cell:
 			return true
 	return false
-
-# Whether some of shape's pieces went through a portal and face another way.
-func is_split(shape) -> bool:
-	var all_turns := {}
-	for piece in pieces(shape):
-		all_turns[piece_turns(piece)] = true
-	return all_turns.size() > 1
 
 # A portal moving by d with its shape. Seen from the portal, everything else
 # moves the other way, so:
@@ -366,10 +399,10 @@ func carry_portal(portal: Portal3D, d: Vector2i, dest: Vector2i, offsets: Dictio
 		var swallow: bool = ahead_shape != null and !offsets.has(ahead_shape)
 		if swallow and !(ahead_shape is ShapeThreeD):
 			return false
-		if inside != null and partner != null and offsets.has(partner.get_parent()) and is_split(inside.get_parent()):
+		if inside != null and partner != null and offsets.has(partner.get_parent()) and has_piece_at(inside.get_parent(), partner.get_loc()):
 			# Both ends of the pair move together and the block's shape is
 			# partway through them: the shape just rides along, unturned.
-			if !push_shape(inside.get_parent(), shape_dir(inside, d), false, dest, offsets, queue, inside, true):
+			if !push_shape(inside.get_parent(), d, false, dest, offsets, queue, inside, true):
 				return false
 		elif inside != null:
 			if partner == null:
@@ -391,7 +424,7 @@ func carry_portal(portal: Portal3D, d: Vector2i, dest: Vector2i, offsets: Dictio
 		queue.push_back([ahead, d, false])
 		if inside != null:
 			# Carried along: the whole shape the block belongs to moves too.
-			if !push_shape(inside.get_parent(), shape_dir(inside, d), false, dest, offsets, queue, inside):
+			if !push_shape(inside.get_parent(), d, false, dest, offsets, queue, inside):
 				return false
 	return true
 
@@ -447,17 +480,6 @@ func turned(v: Vector2i, k: int) -> Vector2i:
 # Quarter turns that take direction a to direction b (both unit directions).
 func turns_between(a: Vector2i, b: Vector2i) -> int:
 	return posmod(Portal3D.MOUTH_DIRS.find(b) - Portal3D.MOUTH_DIRS.find(a), 4)
-
-func piece_turns(piece) -> int:
-	if piece is Block3D or piece is Portal3D:
-		return piece.turns
-	return 0
-
-# The direction piece's shape moves in so that piece itself moves in d. A
-# piece that went through a portal and came out turned still gets pushed the
-# way it's pushed, and its shape follows (turned back).
-func shape_dir(piece, d: Vector2i) -> Vector2i:
-	return turned(d, -piece_turns(piece))
 
 # The block in cell, or null.
 func block_at(cell: Vector2i) -> Block3D:

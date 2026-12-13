@@ -2,5 +2,31 @@
 
 [ext_resource type="Script" path="res://3d/core/laser_door.gd" id="1_script"]
 
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.12, 1, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_field"]
+size = Vector3(0.8, 1, 0.8)
+
 [node name="LaserDoor" type="Node3D" groups=["laser_doors"]]
 script = ExtResource("1_script")
+
+[node name="Post1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.44, 0, 0.44)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.44, 0, -0.44)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.44, 0, 0.44)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.44, 0, -0.44)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Field" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("BoxMesh_field")

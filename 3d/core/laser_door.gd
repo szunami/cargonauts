@@ -23,29 +23,23 @@ var _field_material: StandardMaterial3D
 var _post_material: StandardMaterial3D
 var _open_amount := 0.0  # 0 closed, 1 open; animates toward the state.
 
+# The posts and field live in laser_door.tscn rather than being made here, so
+# the editor gives them gizmos and the door can be clicked in the viewport.
 func _ready() -> void:
 	_post_material = StandardMaterial3D.new()
-	for corner in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
-		var post := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.12, 1.0, 0.12)
-		post.mesh = box
-		post.material_override = _post_material
-		post.position = Vector3(corner.x * 0.44, 0, corner.y * 0.44)
-		add_child(post, false, Node.INTERNAL_MODE_BACK)
+	for post_name in ["Post1", "Post2", "Post3", "Post4"]:
+		var post := get_node_or_null(post_name) as MeshInstance3D
+		if post != null:
+			post.material_override = _post_material
 
 	_field_material = StandardMaterial3D.new()
 	_field_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_field_material.emission_enabled = true
 	_field_material.emission_energy_multiplier = 1.5
 	_field_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_field = MeshInstance3D.new()
-	var field_box := BoxMesh.new()
-	field_box.size = Vector3(0.8, 1.0, 0.8)
-	_field.mesh = field_box
-	_field.material_override = _field_material
-	_field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_field, false, Node.INTERNAL_MODE_BACK)
+	_field = get_node_or_null("Field") as MeshInstance3D
+	if _field != null:
+		_field.material_override = _field_material
 	_open_amount = 0.0 if locked else 1.0
 
 func _physics_process(delta: float) -> void:
