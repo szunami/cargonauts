@@ -6,7 +6,7 @@ on:
 
 env:
   GODOT_VERSION: 4.7.2
-  EXPORT_NAME: squarepusher
+  EXPORT_NAME: cargonauts
   PROJECT_PATH: .
 
 
@@ -46,7 +46,7 @@ jobs:
         uses: robpc/itchio-upload-action@v1
         with:
           path: build/web
-          project: szunami/squarepusher
+          project: szunami/cargonauts
           channel: html5
           version: ${{ env.LAST_COMMIT_SHA }}
           api-key: ${{ secrets.ITCHIO_API_KEY }}
