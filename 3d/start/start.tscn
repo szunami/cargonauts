@@ -35,7 +35,7 @@ theme_override_constants/separation = 24
 [node name="Title" type="Label" parent="Center/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 48
-text = "Cargonauts"
+text = "Cargonaut"
 horizontal_alignment = 1
 
 [node name="Levels" type="GridContainer" parent="Center/VBox"]
