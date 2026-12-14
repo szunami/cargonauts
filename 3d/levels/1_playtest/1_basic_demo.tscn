@@ -559,14 +559,6 @@ albedo_color = Color(1, 0, 0, 1)
 resource_local_to_scene = true
 albedo_color = Color(0, 1, 0, 1)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sa2tq"]
-resource_local_to_scene = true
-albedo_color = Color(0, 1, 0, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3nxqx"]
-resource_local_to_scene = true
-albedo_color = Color(0, 1, 0, 1)
-
 [sub_resource type="BoxMesh" id="BoxMesh_1abct"]
 
 [node name="Node3D" type="Node3D" unique_id=1919396831]
@@ -1050,16 +1042,6 @@ id = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 1)
 surface_material_override/0 = SubResource("StandardMaterial3D_xfo4p")
 loc = Vector2i(2, 1)
-
-[node name="Box2" parent="Shape4" unique_id=854321575 instance=ExtResource("5_gvm5g")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
-surface_material_override/0 = SubResource("StandardMaterial3D_sa2tq")
-loc = Vector2i(1, 0)
-
-[node name="Box3" parent="Shape4" unique_id=1800424941 instance=ExtResource("5_gvm5g")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 0)
-surface_material_override/0 = SubResource("StandardMaterial3D_3nxqx")
-loc = Vector2i(-7, 0)
 
 [node name="Player" type="MeshInstance3D" parent="." unique_id=1357561091]
 mesh = SubResource("BoxMesh_1abct")

@@ -42,6 +42,14 @@ var _lose_overlay: LoseOverlay = null
 const WIN_RETURN_DELAY := 1.0
 var _won := false
 
+# Holding a direction re-issues that move every MOVE_REPEAT seconds.
+const MOVE_REPEAT := 0.1
+const DIRECTIONS := {"up": Vector2i.UP, "left": Vector2i.LEFT, "down": Vector2i.DOWN, "right": Vector2i.RIGHT}
+const DIRECTION_LOG := {"up": "U", "left": "L", "down": "D", "right": "R"}
+# The direction action being held, or "", and seconds until it repeats.
+var _held_direction := ""
+var _repeat_timer := 0.0
+
 func _ready() -> void:
 	locs[0] = loc
 	# Portals look the player up through this group to show a preview.
@@ -113,22 +121,12 @@ func _physics_process(delta: float) -> void:
 
 	if dead:
 		pass
-	elif Input.is_action_just_pressed("up"):
-		turn += 1
-		move += Vector2i.UP
-		move_log += "U"
-	elif Input.is_action_just_pressed("left"):
-		turn += 1
-		move += Vector2i.LEFT
-		move_log += "L"
-	elif Input.is_action_just_pressed("down"):
-		turn += 1
-		move += Vector2i.DOWN
-		move_log += "D"
-	elif Input.is_action_just_pressed("right"):
-		turn += 1
-		move += Vector2i.RIGHT
-		move_log += "R"
+	else:
+		var action := _direction_input(delta)
+		if action != "":
+			turn += 1
+			move += DIRECTIONS[action]
+			move_log += DIRECTION_LOG[action]
 
 
 	if move != Vector2i.ZERO:
@@ -146,6 +144,7 @@ func _physics_process(delta: float) -> void:
 				# Beams may have moved: laser doors re-check before crushing.
 				Laser3D.generation += 1
 				crush_airlocks(turn - 1)
+				check_suffocation(turn - 1)
 
 	for lava in get_tree().get_nodes_in_group("lava"):
 		if lava.get_loc() == loc:
@@ -169,6 +168,29 @@ func _physics_process(delta: float) -> void:
 		# Pause on the solved board for a second, then go back to level select.
 		get_tree().create_timer(WIN_RETURN_DELAY).timeout.connect(_return_to_level_select)
 
+
+# The direction action to move in this frame, or "". A fresh press moves at
+# once; holding it moves again every MOVE_REPEAT seconds. If the held key is
+# let go while another direction is still down, that one takes over.
+func _direction_input(delta: float) -> String:
+	for action in DIRECTIONS:
+		if Input.is_action_just_pressed(action):
+			_held_direction = action
+			_repeat_timer = MOVE_REPEAT
+			return action
+	if _held_direction == "" or not Input.is_action_pressed(_held_direction):
+		_held_direction = ""
+		for action in DIRECTIONS:
+			if Input.is_action_pressed(action):
+				_held_direction = action
+				_repeat_timer = MOVE_REPEAT
+				break
+		return ""
+	_repeat_timer -= delta
+	if _repeat_timer > 0.0:
+		return ""
+	_repeat_timer += MOVE_REPEAT
+	return _held_direction
 
 func _return_to_level_select() -> void:
 	if is_inside_tree():
@@ -487,7 +509,72 @@ func crush_airlocks(key: int) -> void:
 		if loc == cell and !dead:
 			destroy(self, "player", key)
 
-func destroy(node: Node3D, group: String, key: int) -> void:
+# "Outer space" for suffocation: if the player has an open path to this cell,
+# the air is gone and they die.
+const OUTER_SPACE := Vector2i(1000, 1000)
+
+# Kills the player (undoably, like being crushed) if they have a path to
+# OUTER_SPACE after this move.
+func check_suffocation(key: int) -> void:
+	if !dead and has_path_to_space():
+		destroy(self, "player", key, LoseOverlay.Reason.SUFFOCATED)
+
+# Whether air can get from the player's cell to OUTER_SPACE, moving between
+# side-by-side cells. Blocks, closed airlocks and closed laser doors fill
+# their cell; portal cells are walled on all but their mouth side (walled()).
+# Air doesn't go through portals. Airlocks and laser doors are read through
+# would_lock(), as they haven't updated `locked` for this move yet.
+#
+# A* runs on the bounding box of everything on the board plus a one-cell
+# empty border. Nothing is outside that box, so reaching the border is the
+# same as reaching OUTER_SPACE: the target is the border cell nearest it.
+func has_path_to_space() -> bool:
+	var solid := {}
+	var cells: Array[Vector2i] = [loc, OUTER_SPACE]
+	for block in get_tree().get_nodes_in_group("blocks"):
+		solid[block.get_loc()] = true
+	for door in get_tree().get_nodes_in_group("airlocks") + get_tree().get_nodes_in_group("laser_doors"):
+		if door.would_lock():
+			solid[door.get_loc()] = true
+		cells.push_back(door.get_loc())
+	var portal_cells := {}
+	for portal in get_tree().get_nodes_in_group("portals"):
+		portal_cells[portal.get_loc()] = true
+		cells.push_back(portal.get_loc())
+	cells.append_array(solid.keys())
+	# Bounding box without OUTER_SPACE, then grown by the border.
+	var rect := Rect2i(loc, Vector2i.ONE)
+	for cell in cells:
+		if cell != OUTER_SPACE:
+			rect = rect.expand(cell)
+	rect = rect.grow(1)
+	rect.size += Vector2i.ONE
+	var target := Vector2i(
+		clampi(OUTER_SPACE.x, rect.position.x, rect.end.x - 1),
+		clampi(OUTER_SPACE.y, rect.position.y, rect.end.y - 1))
+
+	# Portal walls block the edge between two cells rather than a cell, which
+	# AStarGrid2D can't express, so give each cell a 2x2 block of nodes: node
+	# (2x, 2y) is the cell, (2x+1, 2y) / (2x, 2y+1) the edge to its right /
+	# below one, and (2x+1, 2y+1) is always solid.
+	var astar := AStarGrid2D.new()
+	astar.region = Rect2i(rect.position * 2, rect.size * 2)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	astar.update()
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var cell := Vector2i(x, y)
+			var node := cell * 2
+			astar.set_point_solid(node + Vector2i.ONE)
+			if solid.has(cell) and cell != loc:
+				astar.set_point_solid(node)
+			for dir in [Vector2i.RIGHT, Vector2i.DOWN]:
+				var next: Vector2i = cell + dir
+				if !rect.has_point(next) or (portal_cells.has(cell) or portal_cells.has(next)) and walled(cell, next, null):
+					astar.set_point_solid(node + dir)
+	return !astar.get_id_path(loc * 2, target * 2).is_empty()
+
+func destroy(node: Node3D, group: String, key: int, reason := LoseOverlay.Reason.CRUSHED) -> void:
 	print("destroyed ", node.name)
 	if !destroyed.has(key):
 		destroyed[key] = []
@@ -495,7 +582,7 @@ func destroy(node: Node3D, group: String, key: int) -> void:
 	if node == self:
 		# Hide the mesh only: hiding the node would hide the camera too.
 		dead = true
-		set_lose_reason(LoseOverlay.Reason.CRUSHED)
+		set_lose_reason(reason)
 		_mesh = get("mesh")
 		set("mesh", null)
 		return
