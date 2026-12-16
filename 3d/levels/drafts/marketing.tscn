@@ -1,0 +1,145 @@
+[gd_scene format=3 uid="uid://38j5y2vovvts"]
+
+[ext_resource type="PackedScene" path="res://3d/core/player_only_shape.tscn" id="1_3dbeo"]
+[ext_resource type="PackedScene" uid="uid://chf0nsqyry1qj" path="res://3d/core/immovable_shape.tscn" id="2_6pr1g"]
+[ext_resource type="PackedScene" path="res://3d/core/starfield.tscn" id="6_1yjsh"]
+[ext_resource type="PackedScene" uid="uid://bjnkju7pgghx2" path="res://3d/core/shape.tscn" id="7_mgdkc"]
+[ext_resource type="Shader" uid="uid://digna0tdpcl2g" path="res://3d/core/planet.gdshader" id="8_56m5o"]
+[ext_resource type="Texture2D" uid="uid://old7wkq6jpl8" path="res://3d/textures/sbs_-_planet_texture_pack_-_1024x512/Planet Textures 1024x512/Barren/Barren_02-1024x512.png" id="9_1gfof"]
+[ext_resource type="Script" uid="uid://dge77j5wf7hgk" path="res://3d/core/slow_spin.gd" id="10_57ncs"]
+[ext_resource type="FontFile" uid="uid://c86q87flb8l04" path="res://Nasalization Rg.otf" id="10_enh5s"]
+[ext_resource type="Shader" uid="uid://cj0sqn8kj5x75" path="res://3d/core/atmosphere.gdshader" id="11_osdii"]
+[ext_resource type="Script" uid="uid://d2h2ievcx2f4t" path="res://3d/core/label_atmosphere.gd" id="12_lblatmo"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_iysmm"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_58ob6"]
+sky_material = SubResource("ProceduralSkyMaterial_iysmm")
+
+[sub_resource type="Environment" id="Environment_i00xn"]
+background_mode = 1
+background_color = Color(0, 0, 0.012, 1)
+sky = SubResource("Sky_58ob6")
+ambient_light_source = 3
+reflected_light_source = 2
+
+[sub_resource type="SphereMesh" id="SphereMesh_4uk5v"]
+radius = 20.0
+height = 40.0
+radial_segments = 128
+rings = 64
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sfq5o"]
+render_priority = 0
+shader = ExtResource("8_56m5o")
+shader_parameter/albedo_texture = ExtResource("9_1gfof")
+shader_parameter/albedo_color = Color(1, 1, 1, 1)
+shader_parameter/light_threshold = 0.05
+shader_parameter/threshold_softness = 0.02
+
+[sub_resource type="SphereMesh" id="SphereMesh_r11wl"]
+radius = 22.0
+height = 44.0
+radial_segments = 96
+rings = 48
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xnq41"]
+render_priority = 1
+shader = ExtResource("11_osdii")
+shader_parameter/glow_color = Color(0.45, 0.65, 1, 1)
+shader_parameter/glow_strength = 1.7099999617780801
+shader_parameter/planet_radius = 15.69
+shader_parameter/atmosphere_radius = 25.0
+shader_parameter/falloff = 1.72999996505636
+shader_parameter/disc_haze = 0.4
+shader_parameter/light_threshold = 0.0
+shader_parameter/threshold_softness = 0.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_rq0cl"]
+size = Vector3(100, 1, 20)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1abct"]
+shading_mode = 0
+albedo_color = Color(0, 0, 0, 1)
+
+[node name="Node3D" type="Node3D" unique_id=1919396831]
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1541215422]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 19.265, 44.36, 0)
+projection = 1
+size = 80.0
+
+[node name="PlayerOnlyShape" parent="." unique_id=917621454 instance=ExtResource("1_3dbeo")]
+id = 6
+
+[node name="ImmovableShape" parent="." unique_id=693179613 instance=ExtResource("2_6pr1g")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1331164766]
+environment = SubResource("Environment_i00xn")
+
+[node name="Starfield" parent="." unique_id=1168166578 instance=ExtResource("6_1yjsh")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, -903, -85.5)
+metadata/_edit_lock_ = true
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=16728999]
+transform = Transform3D(-0.68669564, -0.23853345, -0.68669564, -0.70710677, -4.537965e-08, 0.70710677, -0.16866864, 0.9711344, -0.1686686, 0, 8, 0)
+visible = false
+light_energy = 0.5
+shadow_enabled = true
+
+[node name="Shape2" parent="." unique_id=1007335356 instance=ExtResource("7_mgdkc")]
+loc = Vector2i(-14, -5)
+
+[node name="Shape3" parent="." unique_id=843283699 instance=ExtResource("7_mgdkc")]
+loc = Vector2i(-9, -1)
+id = 1
+
+[node name="Planet" type="MeshInstance3D" parent="." unique_id=807340324]
+transform = Transform3D(0.61347026, 0.74058235, 0.27421188, -0.7897181, 0.5753006, 0.21301378, 1.4901165e-08, -0.34722757, 0.93778104, -18.415554, 0, 0)
+layers = 2
+mesh = SubResource("SphereMesh_4uk5v")
+surface_material_override/0 = SubResource("ShaderMaterial_sfq5o")
+script = ExtResource("10_57ncs")
+
+[node name="Atmosphere" type="MeshInstance3D" parent="Planet" unique_id=1506202096]
+transform = Transform3D(1.0000105, 5.174098e-09, -3.858474e-06, -1.3369043e-07, 1.000001, 3.7550926e-06, -2.049443e-08, -2.9802322e-08, 1.0000277, 0, 0, 0)
+layers = 2
+cast_shadow = 0
+mesh = SubResource("SphereMesh_r11wl")
+surface_material_override/0 = SubResource("ShaderMaterial_xnq41")
+
+[node name="PlanetLight" type="DirectionalLight3D" parent="." unique_id=1447089989]
+transform = Transform3D(-1.2794388e-07, -0.4817537, -0.87630665, 1.5321832e-07, 0.87630665, -0.4817537, 1, -1.9590368e-07, -3.830458e-08, 0, 8, 0)
+layers = 2
+light_cull_mask = 2
+shadow_enabled = true
+
+[node name="Shape6" parent="." unique_id=992802448 instance=ExtResource("7_mgdkc")]
+loc = Vector2i(-4, -2)
+id = 5
+
+[node name="Label3D" type="Label3D" parent="." unique_id=489714650]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 29.68, 0, 0)
+no_depth_test = true
+text = "ARGONAUT"
+font = ExtResource("10_enh5s")
+font_size = 3200
+outline_size = 0
+
+[node name="LabelAtmosphere" type="Node3D" parent="Label3D" unique_id=749017821]
+script = ExtResource("12_lblatmo")
+glow_strength = 0.6
+atmosphere_width = 4.0
+no_depth_test = true
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=911906141]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.8797, -43.380493, -1.5169678)
+mesh = SubResource("BoxMesh_rq0cl")
+surface_material_override/0 = SubResource("StandardMaterial3D_1abct")
+
+[node name="MeshInstance3D2" type="MeshInstance3D" parent="." unique_id=2045532468]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 79.50859, -43.380493, 0)
+mesh = SubResource("BoxMesh_rq0cl")
+surface_material_override/0 = SubResource("StandardMaterial3D_1abct")

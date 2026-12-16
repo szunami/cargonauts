@@ -1214,7 +1214,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_84o4l")
 loc = Vector2i(13, 1)
 
 [node name="PlanetLight" type="DirectionalLight3D" parent="." unique_id=1447089989]
-transform = Transform3D(-0.011957015, -0.17312361, -0.9848276, -0.98560023, -0.16409272, 0.040812306, -0.16866864, 0.97113436, -0.16866864, 0, 8, 0)
+transform = Transform3D(-0.16868071, -0.49283537, -0.85361591, 0, 0.8660254, -0.5, 0.98567075, -0.084340354, -0.14608178, 0, 8, 0)
 layers = 2
 light_energy = 0.5
 light_cull_mask = 2

@@ -43,7 +43,7 @@ const WIN_RETURN_DELAY := 1.0
 var _won := false
 
 # Holding a direction re-issues that move every MOVE_REPEAT seconds.
-const MOVE_REPEAT := 0.1
+const MOVE_REPEAT := 0.25
 const DIRECTIONS := {"up": Vector2i.UP, "left": Vector2i.LEFT, "down": Vector2i.DOWN, "right": Vector2i.RIGHT}
 const DIRECTION_LOG := {"up": "U", "left": "L", "down": "D", "right": "R"}
 # The direction action being held, or "", and seconds until it repeats.
