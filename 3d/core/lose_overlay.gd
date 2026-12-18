@@ -5,12 +5,13 @@ extends CanvasLayer
 # makes one in _ready and calls show_reason() whenever its lose_reason changes.
 # The text shows SHOW_DELAY seconds after the loss and hides at once on undo.
 
-enum Reason { NONE, CRUSHED, SUFFOCATED }
+enum Reason { NONE, CRUSHED, SUFFOCATED, ATTACKED }
 
 # First line for each reason; the undo/reset hint goes under it.
 const REASON_TEXT := {
 	Reason.CRUSHED: "Crushed",
 	Reason.SUFFOCATED: "Suffocated",
+	Reason.ATTACKED: "Attacked",
 }
 const HINT := "Z to undo\nR to reset"
 

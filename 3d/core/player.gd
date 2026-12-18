@@ -33,8 +33,8 @@ var destroyed: Dictionary = {}
 # do anything.
 var dead := false
 var _mesh = null
-# Why the player has lost (LoseOverlay.Reason), shown by _lose_overlay. Only
-# being crushed for now; undoing the move that lost clears it.
+# Why the player has lost (LoseOverlay.Reason), shown by _lose_overlay:
+# crushed, suffocated or attacked by an enemy; undoing the move that lost clears it.
 var lose_reason: LoseOverlay.Reason = LoseOverlay.Reason.NONE
 var _lose_overlay: LoseOverlay = null
 # Set once every goal is filled: input stops, and after WIN_RETURN_DELAY
@@ -144,6 +144,8 @@ func _physics_process(delta: float) -> void:
 				# Beams may have moved: laser doors re-check before crushing.
 				Laser3D.generation += 1
 				crush_airlocks(turn - 1)
+				suffocate_enemies(turn - 1)
+				check_attacked(turn - 1)
 				check_suffocation(turn - 1)
 
 	for lava in get_tree().get_nodes_in_group("lava"):
@@ -519,7 +521,30 @@ func check_suffocation(key: int) -> void:
 	if !dead and has_path_to_space():
 		destroy(self, "player", key, LoseOverlay.Reason.SUFFOCATED)
 
-# Whether air can get from the player's cell to OUTER_SPACE, moving between
+# Active enemies with a path to OUTER_SPACE after this move suffocate: they're
+# destroyed just like a crushed block (Sam, 2026-12-18), so undo brings them
+# back.
+func suffocate_enemies(key: int) -> void:
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.active() and has_path_to_space(enemy.get_loc()):
+			print("suffocated ", enemy.name)
+			destroy(enemy, "blocks", key)
+
+# Kills the player ("Attacked") if they're side by side with an active enemy
+# after this move. A portal wall between them keeps the player safe.
+func check_attacked(key: int) -> void:
+	if dead:
+		return
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if !enemy.active():
+			continue
+		var cell: Vector2i = enemy.get_loc()
+		var step: Vector2i = cell - loc
+		if abs(step.x) + abs(step.y) == 1 and !walled(loc, cell, null):
+			destroy(self, "player", key, LoseOverlay.Reason.ATTACKED)
+			return
+
+# Whether air can get from cell from (the player's by default) to OUTER_SPACE, moving between
 # side-by-side cells. Blocks, closed airlocks and closed laser doors fill
 # their cell; portal cells are walled on all but their mouth side (walled()).
 # Air doesn't go through portals. Airlocks and laser doors are read through
@@ -528,9 +553,9 @@ func check_suffocation(key: int) -> void:
 # A* runs on the bounding box of everything on the board plus a one-cell
 # empty border. Nothing is outside that box, so reaching the border is the
 # same as reaching OUTER_SPACE: the target is the border cell nearest it.
-func has_path_to_space() -> bool:
+func has_path_to_space(from: Vector2i = loc) -> bool:
 	var solid := {}
-	var cells: Array[Vector2i] = [loc, OUTER_SPACE]
+	var cells: Array[Vector2i] = [from, loc, OUTER_SPACE]
 	for block in get_tree().get_nodes_in_group("blocks"):
 		solid[block.get_loc()] = true
 	for door in get_tree().get_nodes_in_group("airlocks") + get_tree().get_nodes_in_group("laser_doors"):
@@ -543,7 +568,7 @@ func has_path_to_space() -> bool:
 		cells.push_back(portal.get_loc())
 	cells.append_array(solid.keys())
 	# Bounding box without OUTER_SPACE, then grown by the border.
-	var rect := Rect2i(loc, Vector2i.ONE)
+	var rect := Rect2i(from, Vector2i.ONE)
 	for cell in cells:
 		if cell != OUTER_SPACE:
 			rect = rect.expand(cell)
@@ -566,13 +591,13 @@ func has_path_to_space() -> bool:
 			var cell := Vector2i(x, y)
 			var node := cell * 2
 			astar.set_point_solid(node + Vector2i.ONE)
-			if solid.has(cell) and cell != loc:
+			if solid.has(cell) and cell != from:
 				astar.set_point_solid(node)
 			for dir in [Vector2i.RIGHT, Vector2i.DOWN]:
 				var next: Vector2i = cell + dir
 				if !rect.has_point(next) or (portal_cells.has(cell) or portal_cells.has(next)) and walled(cell, next, null):
 					astar.set_point_solid(node + dir)
-	return !astar.get_id_path(loc * 2, target * 2).is_empty()
+	return !astar.get_id_path(from * 2, target * 2).is_empty()
 
 func destroy(node: Node3D, group: String, key: int, reason := LoseOverlay.Reason.CRUSHED) -> void:
 	print("destroyed ", node.name)

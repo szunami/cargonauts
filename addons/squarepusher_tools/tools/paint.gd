@@ -21,6 +21,7 @@ const LASER_SCENE := preload("res://3d/core/laser.tscn")
 const RECEIVER_SCENE := preload("res://3d/core/receiver.tscn")
 const LASER_DOOR_SCENE := preload("res://3d/core/laser_door.tscn")
 const FLOOR_SCENE := preload("res://3d/core/floor.tscn")
+const ENEMY_SCENE := preload("res://3d/core/enemy.tscn")
 
 # key, shift held, scene, node name, y rotation in degrees, y position.
 const BRUSHES := [
@@ -39,6 +40,7 @@ const BRUSHES := [
 	{"key": KEY_L, "shift": false, "scene": LASER_SCENE, "name": "Laser", "rotation": 0.0, "y": 0.0},
 	{"key": KEY_O, "shift": false, "scene": RECEIVER_SCENE, "name": "Receiver", "rotation": 0.0, "y": 0.0},
 	{"key": KEY_D, "shift": false, "scene": LASER_DOOR_SCENE, "name": "LaserDoor", "rotation": 0.0, "y": 0.0},
+	{"key": KEY_E, "shift": false, "scene": ENEMY_SCENE, "name": "Enemy", "rotation": 0.0, "y": 0.0},
 ]
 
 var _shape: Node = null          # Shape being painted into, null when not painting.
