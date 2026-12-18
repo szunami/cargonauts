@@ -2,6 +2,12 @@
 extends MeshInstance3D
 class_name ShapeOutline
 
+# Off while trying stencil outlines instead (stencil_mode on the block
+# materials, coloured per shape in Block3D.set_id). Set true to bring the
+# line outlines back; then also set stencil_mode back to Disabled on the
+# block, laser and receiver materials.
+const ENABLED := false
+
 # Draws a wireframe around the outer boundary of a shape's blocks: the edges
 # of the top and bottom faces, plus vertical lines at the corners.
 # Borders between neighbouring blocks of the same shape get softer, thinner

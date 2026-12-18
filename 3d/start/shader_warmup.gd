@@ -50,8 +50,8 @@ func _warm_up() -> void:
 			continue
 		_scenes.append(scene)
 		var level := scene.instantiate()
-		# Draw-only copy: no gameplay code, so nothing reacts to input, joins
-		# groups or marks levels beaten.
+		# Draw-only copy: no gameplay code, so nothing reacts to input or
+		# marks levels beaten (groups are left below, after the warm-up).
 		_strip_scripts(level)
 		# One WorldEnvironment per world is enough (they're all the same setup).
 		for env in level.find_children("*", "WorldEnvironment", true, false):
@@ -60,6 +60,15 @@ func _warm_up() -> void:
 			have_environment = true
 		level.process_mode = Node.PROCESS_MODE_DISABLED
 		viewport.add_child(level)
+		# The copy has no scripts, so blocks don't set up their stencil
+		# outlines: warm those shaders up separately.
+		Block3D.warm_up_stencil(level)
+		# Stripping scripts doesn't take nodes out of the groups saved in the
+		# scene ("blocks", "goals", ...). This copy is in the same SceneTree,
+		# so the real level's get_nodes_in_group() would find these script-less
+		# nodes (e.g. Player calling get_loc() on a bare MeshInstance3D).
+		# Done after warm_up_stencil, which finds the blocks by their group.
+		_leave_groups(level)
 
 	for i in WARMUP_FRAMES:
 		await get_tree().process_frame
@@ -70,3 +79,12 @@ func _strip_scripts(node: Node) -> void:
 	node.set_script(null)
 	for child in node.get_children(true):
 		_strip_scripts(child)
+
+
+func _leave_groups(node: Node) -> void:
+	for group in node.get_groups():
+		# Skip Godot's internal groups (viewports, cameras, ...).
+		if not String(group).begins_with("_"):
+			node.remove_from_group(group)
+	for child in node.get_children(true):
+		_leave_groups(child)

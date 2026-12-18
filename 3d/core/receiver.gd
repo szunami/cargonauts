@@ -13,6 +13,7 @@ var _lens: MeshInstance3D
 var _lens_material: StandardMaterial3D
 
 func _ready() -> void:
+	super._ready()
 	_lens_material = StandardMaterial3D.new()
 	_lens_material.emission_enabled = true
 	_lens = MeshInstance3D.new()

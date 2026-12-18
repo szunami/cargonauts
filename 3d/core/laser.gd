@@ -37,6 +37,7 @@ var _beam_material: StandardMaterial3D
 var _segments: Array[MeshInstance3D] = []
 
 func _ready() -> void:
+	super._ready()
 	_nozzle_material = StandardMaterial3D.new()
 	_nozzle_material.emission_enabled = true
 	_nozzle = MeshInstance3D.new()
